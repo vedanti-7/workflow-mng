@@ -1,29 +1,30 @@
 describe('Weekly Updates - API Tests', () => {
 
-  const empId = 'emp_tina';       // replace with your actual emp_ ID
-  const password = 'Tto @123';    // replace with actual password
-  const today = new Date().toISOString().split('T')[0];
-  let prjId = null;
+  const empId   = 'emp_tina';
+  const empPass = 'T@123';
+  const today   = new Date().toISOString().split('T')[0];
 
-  // Step 1: Login and get employee info
+  beforeEach(() => cy.loginAs(empId, empPass));
+  const auth = () => ({ Authorization: `Bearer ${Cypress.env('token')}` });
+
+  // ── 1. Login returns token ────────────────────────────────────────────────
   it('should login employee via API', () => {
     cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/auth/login',
-      body: { id: empId, password: password },
+      method: 'POST', url: 'http://localhost:8080/auth/login',
+      body: { id: empId, password: empPass },
       headers: { 'Content-Type': 'application/json' }
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(empId);
-      expect(res.body.name).to.exist;
+      expect(res.body.token).to.be.a('string').and.not.be.empty;
     });
   });
 
-  // Step 2: Employee exists in DB
+  // ── 2. Employee profile ───────────────────────────────────────────────────
   it('should fetch employee profile from backend', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/employees/${empId}`
+      method: 'GET', url: `http://localhost:8080/employees/${empId}`,
+      headers: auth()
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(empId);
@@ -31,73 +32,59 @@ describe('Weekly Updates - API Tests', () => {
     });
   });
 
-  // Step 3: Employee has accepted projects
+  // ── 3. Employee has current projects ─────────────────────────────────────
   it('should have at least one current project', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/employee/${empId}/current`
+      method: 'GET', url: `http://localhost:8080/api/projects/employee/${empId}/current`,
+      headers: auth()
     }).then((res) => {
       expect(res.status).to.eq(200);
-      expect(res.body).to.be.an('array');
-      expect(res.body.length).to.be.gte(1);
-      prjId = res.body[0].prjId;
-      cy.wrap(prjId).as('prjId');
+      expect(res.body).to.be.an('array').with.length.gte(1);
     });
   });
 
-  // Step 4: Submit a weekly update
+  // ── 4. Submit weekly update ───────────────────────────────────────────────
   it('should submit a weekly update to backend', () => {
-    // First get the project
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/employee/${empId}/current`
+      method: 'GET', url: `http://localhost:8080/api/projects/employee/${empId}/current`,
+      headers: auth()
     }).then((res) => {
-      expect(res.body.length).to.be.gte(1);
-      const projectId = res.body[0].prjId;
-
       cy.request({
         method: 'POST',
-        url: `http://localhost:8080/api/projects/${projectId}/weekly-update`,
-        body: {
-          empId: empId,
-          date: today,
-          workDone: 'Cypress test: completed login module and unit tests',
-          progress: 60
-        },
-        headers: { 'Content-Type': 'application/json' }
-      }).then((updateRes) => {
-        expect(updateRes.status).to.eq(200);
-        expect(updateRes.body.empId).to.eq(empId);
-        expect(updateRes.body.workDone).to.include('Cypress test');
+        url: `http://localhost:8080/api/projects/${res.body[0].prjId}/weekly-update`,
+        body: { empId, date: today, workDone: 'Cypress test: completed login module', progress: 60 },
+        headers: { ...auth(), 'Content-Type': 'application/json' }
+      }).then((u) => {
+        expect(u.status).to.eq(200);
+        expect(u.body.empId).to.eq(empId);
+        expect(u.body.workDone).to.include('Cypress test');
       });
     });
   });
 
-  // Step 5: Verify the update was saved
+  // ── 5. Retrieve weekly logs ───────────────────────────────────────────────
   it('should retrieve weekly logs for the employee', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/employee/${empId}/current`
+      method: 'GET', url: `http://localhost:8080/api/projects/employee/${empId}/current`,
+      headers: auth()
     }).then((res) => {
-      const projectId = res.body[0].prjId;
-
       cy.request({
         method: 'GET',
-        url: `http://localhost:8080/api/projects/${projectId}/weekly-logs/${empId}`
-      }).then((logsRes) => {
-        expect(logsRes.status).to.eq(200);
-        expect(logsRes.body).to.be.an('array');
-        expect(logsRes.body.length).to.be.gte(1);
-        expect(logsRes.body[0].work).to.exist;
+        url: `http://localhost:8080/api/projects/${res.body[0].prjId}/weekly-logs/${empId}`,
+        headers: auth()
+      }).then((logs) => {
+        expect(logs.status).to.eq(200);
+        expect(logs.body).to.be.an('array').with.length.gte(1);
+        expect(logs.body[0].work).to.exist;
       });
     });
   });
 
-  // Step 6: Leave balance check (related employee data)
+  // ── 6. Leave balance ─────────────────────────────────────────────────────
   it('should fetch leave balance for employee', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/leaves/balance/${empId}`
+      method: 'GET', url: `http://localhost:8080/api/leaves/balance/${empId}`,
+      headers: auth()
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.sick).to.exist;

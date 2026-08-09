@@ -3,10 +3,10 @@ const { defineConfig } = require("cypress");
 module.exports = defineConfig({
   e2e: {
     baseUrl: 'http://localhost:4200',
-    supportFile: false, 
+    // Re-enabled so the cy.loginAs() custom command in support/e2e.js is available.
+    supportFile: 'cypress/support/e2e.js',
     setupNodeEvents(on, config) {
-      // This is where you'll eventually add plugins
-      // like database seeding or reporting.
+      // placeholder for future plugins (DB seeding, reporting, etc.)
     },
   },
 });
