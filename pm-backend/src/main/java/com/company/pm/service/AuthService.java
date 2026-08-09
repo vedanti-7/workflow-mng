@@ -2,6 +2,7 @@ package com.company.pm.service;
 
 import com.company.pm.entity.*;
 import com.company.pm.repository.*;
+import com.company.pm.security.JwtService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -17,32 +18,35 @@ public class AuthService {
     private final BCryptPasswordEncoder encoder;
     private final EmployeeSkillsRepository skillsRepo;
     private final SignupRequestRepository signupRequestRepo;
+    private final JwtService jwtService;
 
     public AuthService(EmployeeRepository employeeRepo, AdminRepository adminRepo,
                        BCryptPasswordEncoder encoder, EmployeeSkillsRepository skillsRepo,
-                       SignupRequestRepository signupRequestRepo) {
-        this.employeeRepo = employeeRepo;
-        this.adminRepo = adminRepo;
-        this.encoder = encoder;
-        this.skillsRepo = skillsRepo;
+                       SignupRequestRepository signupRequestRepo, JwtService jwtService) {
+        this.employeeRepo      = employeeRepo;
+        this.adminRepo         = adminRepo;
+        this.encoder           = encoder;
+        this.skillsRepo        = skillsRepo;
         this.signupRequestRepo = signupRequestRepo;
+        this.jwtService        = jwtService;
     }
 
     public LoginResponse login(LoginRequest request) {
-        String id = request.getId().trim();
+        String id       = request.getId().trim();
         String password = request.getPassword().trim();
 
-        // Admin login — plain text password, no BCrypt
+        // ── Admin login — plain-text password, no BCrypt ───────────────────
         if (id.startsWith("AD")) {
             Admin admin = adminRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Admin not found"));
             if (!password.equals(admin.getPassword())) {
                 throw new RuntimeException("Invalid Credentials");
             }
-            return new LoginResponse(admin.getId(), admin.getName(), "Administrator");
+            String token = jwtService.generateToken(admin.getId(), "Administrator");
+            return new LoginResponse(admin.getId(), admin.getName(), "Administrator", token);
         }
 
-        // Fall back to employees table
+        // ── Employee / Manager login — BCrypt password ────────────────────
         Employee emp = employeeRepo.findById(id)
             .orElseThrow(() -> new RuntimeException("User not found. Please check User ID"));
 
@@ -50,7 +54,14 @@ public class AuthService {
             throw new RuntimeException("Invalid Credentials");
         }
 
-        return new LoginResponse(emp.getId(), emp.getName(), emp.getDesignation());
+        // Role stored in JWT: mng_ prefix → "Manager" so JwtAuthFilter maps it
+        // to ROLE_MANAGER; any other designation falls through to ROLE_EMPLOYEE.
+        String jwtRole = id.startsWith("mng_") ? "Manager" : emp.getDesignation();
+        String token   = jwtService.generateToken(emp.getId(), jwtRole);
+
+        // The "role" field in LoginResponse keeps emp.getDesignation() (the actual
+        // designation string) so the Angular frontend behaviour is unchanged.
+        return new LoginResponse(emp.getId(), emp.getName(), emp.getDesignation(), token);
     }
 
     /** Check if an ID is already taken (employees, admins, or pending requests). */
