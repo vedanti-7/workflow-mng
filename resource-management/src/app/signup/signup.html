@@ -46,6 +46,17 @@
           class="field-input" required />
       </div>
 
+      <!-- Organization -->
+      <div class="field-group">
+        <label class="field-label">Organization / Company</label>
+        <input type="text" [(ngModel)]="organizationId" name="organizationId"
+          placeholder="e.g. org_novatech  (ask your admin)"
+          class="field-input" />
+        <p class="field-hint" style="color:#64748b;">
+          Enter your company's organization ID. Leave blank if unknown — admin can assign it later.
+        </p>
+      </div>
+
       <!-- Email -->
       <div class="field-group">
         <label class="field-label">Email Address</label>

@@ -33,9 +33,11 @@ export class Login {
           sessionStorage.setItem('userId', response.id);
           sessionStorage.setItem('name', response.name);
           sessionStorage.setItem('role', response.role);
-          // Store JWT so the HTTP interceptor can attach it to every API request
           if (response.token) {
             sessionStorage.setItem('token', response.token);
+          }
+          if (response.organizationId) {
+            sessionStorage.setItem('organizationId', response.organizationId);
           }
 
           if (response.id.startsWith('AD')) {

@@ -19,6 +19,7 @@ export class SignupComponent {
   designation = '';
   skills = '';
   email = '';
+  organizationId = '';
   document: File | null = null;
   documentError = '';
 
@@ -55,7 +56,7 @@ export class SignupComponent {
     if (!this.document) { alert('Please upload a PDF verification document.'); return; }
 
     this.submitting = true;
-    this.authService.signup(this.id, this.name, this.password, this.designation, this.skills, this.email, this.document)
+    this.authService.signup(this.id, this.name, this.password, this.designation, this.skills, this.email, this.organizationId, this.document)
       .subscribe({
         next: (res) => { alert(res.message); this.router.navigate(['/']); },
         error: err => { this.submitting = false; alert(err.error?.message || 'Signup failed'); }

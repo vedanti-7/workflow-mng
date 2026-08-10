@@ -1,6 +1,8 @@
 package com.company.pm.controller;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -20,6 +22,23 @@ public class ProjectController {
     
     @Autowired
     private ProjectService projectService;
+
+    /** Helper — extract orgId from JWT (stored in Authentication.details by JwtAuthFilter). */
+    private String currentOrgId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return null;
+        Object details = auth.getDetails();
+        return (details instanceof String) ? (String) details : null;
+    }
+
+    /**
+     * Returns all projects scoped to the caller's organization.
+     * Used by the employee and manager dashboards for org-wide visibility.
+     */
+    @GetMapping("/org")
+    public List<Project> getProjectsByOrg() {
+        return projectService.getProjectsByOrg(currentOrgId());
+    }
 
     @SuppressWarnings("unchecked")
     @PostMapping("/create")

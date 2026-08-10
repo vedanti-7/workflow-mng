@@ -35,18 +35,18 @@ public class AuthService {
         String id       = request.getId().trim();
         String password = request.getPassword().trim();
 
-        // ── Admin login — plain-text password, no BCrypt ───────────────────
+        // ── Admin login — no org scoping for admins ───────────────────────
         if (id.startsWith("AD")) {
             Admin admin = adminRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Admin not found"));
             if (!password.equals(admin.getPassword())) {
                 throw new RuntimeException("Invalid Credentials");
             }
-            String token = jwtService.generateToken(admin.getId(), "Administrator");
-            return new LoginResponse(admin.getId(), admin.getName(), "Administrator", token);
+            String token = jwtService.generateToken(admin.getId(), "Administrator", null);
+            return new LoginResponse(admin.getId(), admin.getName(), "Administrator", token, null);
         }
 
-        // ── Employee / Manager login — BCrypt password ────────────────────
+        // ── Employee / Manager login ──────────────────────────────────────
         Employee emp = employeeRepo.findById(id)
             .orElseThrow(() -> new RuntimeException("User not found. Please check User ID"));
 
@@ -54,30 +54,26 @@ public class AuthService {
             throw new RuntimeException("Invalid Credentials");
         }
 
-        // Role stored in JWT: mng_ prefix → "Manager" so JwtAuthFilter maps it
-        // to ROLE_MANAGER; any other designation falls through to ROLE_EMPLOYEE.
         String jwtRole = id.startsWith("mng_") ? "Manager" : emp.getDesignation();
-        String token   = jwtService.generateToken(emp.getId(), jwtRole);
+        String orgId   = emp.getOrganizationId();
+        String token   = jwtService.generateToken(emp.getId(), jwtRole, orgId);
 
-        // The "role" field in LoginResponse keeps emp.getDesignation() (the actual
-        // designation string) so the Angular frontend behaviour is unchanged.
-        return new LoginResponse(emp.getId(), emp.getName(), emp.getDesignation(), token);
+        return new LoginResponse(emp.getId(), emp.getName(), emp.getDesignation(), token, orgId);
     }
 
-    /** Check if an ID is already taken (employees, admins, or pending requests). */
+    /** Check if an ID is already taken. */
     public Map<String, Object> checkId(String id) {
         if (id.startsWith("AD")) {
             return Map.of("available", false, "message", "ID already exists, please create a unique one");
         }
-        boolean taken = employeeRepo.existsById(id)
-                     || signupRequestRepo.existsById(id);
+        boolean taken = employeeRepo.existsById(id) || signupRequestRepo.existsById(id);
         if (taken) {
             return Map.of("available", false, "message", "ID already exists, please create a unique one");
         }
         return Map.of("available", true, "message", "Great! It's unique");
     }
 
-    /** Submit signup as PENDING — does NOT create the employee yet. */
+    /** Submit signup as PENDING — stores organizationId on the request. */
     public Map<String, String> signup(SignupRequest request, String documentFilename) {
         if (employeeRepo.existsById(request.getId()) || request.getId().startsWith("AD")) {
             throw new RuntimeException("ID already exists, please create a unique one");
@@ -100,19 +96,19 @@ public class AuthService {
         pending.setStatus("PENDING");
         pending.setDocumentPath(documentFilename);
         pending.setEmail(request.getEmail());
+        // Store the organization the user selected at signup
+        pending.setOrganizationId(request.getOrganizationId());
         signupRequestRepo.save(pending);
 
         return Map.of("message", "Signup request submitted. Awaiting admin approval.");
     }
 
-    /** Get the document filename for a pending request. */
     public String getDocumentPath(String empId) {
         return signupRequestRepo.findById(empId)
             .map(SignupRequestEntity::getDocumentPath)
             .orElseThrow(() -> new RuntimeException("Request not found"));
     }
 
-    /** Admin: get all PENDING signup requests. */
     public List<SignupRequestEntity> getPendingSignups() {
         List<SignupRequestEntity> list = signupRequestRepo.findPendingRequests();
         System.out.println(">>> Pending signup requests found: " + list.size());
@@ -120,12 +116,11 @@ public class AuthService {
         return list;
     }
 
-    /** Admin: approve — creates employee then deletes the request. */
+    /** Admin: approve — creates employee carrying over the organizationId. */
     public Map<String, String> approveSignup(String empId, String adminId) {
         SignupRequestEntity req = signupRequestRepo.findById(empId)
             .orElseThrow(() -> new RuntimeException("Signup request not found"));
 
-        // Create the employee directly
         Employee emp = new Employee();
         emp.setId(req.getId());
         emp.setName(req.getName());
@@ -133,9 +128,9 @@ public class AuthService {
         emp.setDesignation(req.getDesignation());
         emp.setStatus("BENCH");
         emp.setEmail(req.getEmail());
+        emp.setOrganizationId(req.getOrganizationId());  // carry over org
         employeeRepo.save(emp);
 
-        // Save skills
         if (req.getSkills() != null && !req.getSkills().isBlank()) {
             for (String skill : req.getSkills().split("[,\\n]+")) {
                 String trimmed = skill.trim();
@@ -148,12 +143,10 @@ public class AuthService {
             }
         }
 
-        // Delete the request — no intermediate UPDATE to avoid FK lock
         signupRequestRepo.deleteById(empId);
         return Map.of("message", "Employee " + empId + " approved and account created.");
     }
 
-    /** Admin: reject — removes the request. */
     public Map<String, String> rejectSignup(String empId) {
         signupRequestRepo.deleteById(empId);
         return Map.of("message", "Signup request for " + empId + " rejected.");

@@ -92,6 +92,8 @@ public class SecurityConfig {
                 .requestMatchers("/employees/**").hasAnyRole("ADMIN", "MANAGER")
 
                 // ProjectController: all /api/projects/** routes
+                // /api/projects/org is also accessible by employees (org-wide view)
+                .requestMatchers("/api/projects/org").hasAnyRole("ADMIN", "MANAGER", "EMPLOYEE")
                 .requestMatchers("/api/projects/**").hasAnyRole("ADMIN", "MANAGER")
 
                 // ── All authenticated roles ────────────────────────────────

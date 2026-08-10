@@ -65,6 +65,7 @@ public class AuthController {
             @RequestParam String designation,
             @RequestParam(required = false) String skills,
             @RequestParam String email,
+            @RequestParam(required = false) String organizationId,
             @RequestParam("document") MultipartFile document) throws IOException {
 
         if (document.isEmpty() || !document.getOriginalFilename().toLowerCase().endsWith(".pdf")) {
@@ -82,6 +83,7 @@ public class AuthController {
         req.setDesignation(designation);
         req.setSkills(skills);
         req.setEmail(email);
+        req.setOrganizationId(organizationId);
 
         return authService.signup(req, filename);
     }

@@ -5,6 +5,8 @@ import com.company.pm.service.EmployeeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
@@ -13,6 +15,7 @@ import java.util.*;
 @RequestMapping("/employees")
 @CrossOrigin(origins = {"http://localhost:4200","http://127.0.0.1:4200"})
 public class EmployeeController {
+
     private final EmployeeService employeeService;
 
     @Autowired
@@ -22,15 +25,28 @@ public class EmployeeController {
         this.employeeService = employeeService;
     }
 
-    @GetMapping
-    public List<Employee> getAllEmployees() {
-        return employeeService.getAllEmployees();
+    /** Extract the orgId stored by JwtAuthFilter in Authentication.details. */
+    private String currentOrgId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return null;
+        Object details = auth.getDetails();
+        return (details instanceof String) ? (String) details : null;
     }
 
-    /** Returns employees with their skills list — used by create-project skill matching */
+    @GetMapping
+    public List<Employee> getAllEmployees() {
+        String orgId = currentOrgId();
+        return employeeService.getEmployeesByOrg(orgId);
+    }
+
+    /**
+     * Returns employees with their skills list, scoped to the caller's org.
+     * Used by the create-project skill matching view.
+     */
     @GetMapping("/with-skills")
     public List<Map<String, Object>> getAllEmployeesWithSkills() {
-        List<Employee> employees = employeeService.getAllEmployees();
+        String orgId = currentOrgId();
+        List<Employee> employees = employeeService.getEmployeesByOrg(orgId);
         List<Map<String, Object>> result = new ArrayList<>();
 
         for (Employee emp : employees) {
@@ -39,14 +55,15 @@ public class EmployeeController {
                 String.class, emp.getId()
             );
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("id", emp.getId());
-            row.put("name", emp.getName());
-            row.put("designation", emp.getDesignation());
-            row.put("status", emp.getStatus());
-            row.put("email", emp.getEmail());
-            row.put("joinedDate", emp.getJoinedDate());
+            row.put("id",             emp.getId());
+            row.put("name",           emp.getName());
+            row.put("designation",    emp.getDesignation());
+            row.put("status",         emp.getStatus());
+            row.put("email",          emp.getEmail());
+            row.put("joinedDate",     emp.getJoinedDate());
             row.put("employmentType", emp.getEmploymentType());
-            row.put("skills", skills);
+            row.put("organizationId", emp.getOrganizationId());
+            row.put("skills",         skills);
             result.add(row);
         }
         return result;
@@ -70,7 +87,8 @@ public class EmployeeController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Employee> updateEmployee(@PathVariable String id, @RequestBody Map<String, String> body) {
+    public ResponseEntity<Employee> updateEmployee(@PathVariable String id,
+                                                   @RequestBody Map<String, String> body) {
         Optional<Employee> found = employeeService.getEmployeeById(id);
         if (found.isEmpty()) return ResponseEntity.notFound().build();
 
@@ -79,7 +97,8 @@ public class EmployeeController {
         if (body.containsKey("email"))          emp.setEmail(body.get("email"));
         if (body.containsKey("designation"))    emp.setDesignation(body.get("designation"));
         if (body.containsKey("employmentType")) emp.setEmploymentType(body.get("employmentType"));
-        if (body.containsKey("joinedDate") && body.get("joinedDate") != null && !body.get("joinedDate").isBlank())
+        if (body.containsKey("joinedDate") && body.get("joinedDate") != null
+                && !body.get("joinedDate").isBlank())
             emp.setJoinedDate(java.time.LocalDate.parse(body.get("joinedDate")));
 
         return ResponseEntity.ok(employeeService.saveEmployee(emp));

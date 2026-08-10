@@ -18,18 +18,10 @@ import java.util.List;
 /**
  * JWT authentication filter.
  *
- * Reads the "Authorization: Bearer <token>" header on every request.
- * When a valid token is present, the Spring Security context is populated so
- * that downstream role checks (hasRole / hasAnyRole) work correctly.
- *
- * The filter is intentionally lenient when the header is absent — it simply
- * passes the request along unauthenticated, letting SecurityConfig decide
- * whether the endpoint requires authentication.
- *
- * ──────────────────────────────────────────────────────────────────────────
- * IMPORTANT: this filter is NOT yet registered in SecurityConfig.
- * Wiring it into the filter chain is a separate task.
- * ──────────────────────────────────────────────────────────────────────────
+ * Reads "Authorization: Bearer <token>", validates it, and populates the
+ * Spring SecurityContext.  The orgId claim is stored in
+ * Authentication.details (a simple String) so any controller can retrieve
+ * the caller's organization without an extra DB lookup.
  */
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
@@ -49,29 +41,27 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String authHeader = request.getHeader("Authorization");
 
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7); // strip "Bearer "
+            String token = authHeader.substring(7);
             try {
-                Claims claims = jwtService.validateToken(token);
-                String userId     = claims.getSubject();
-                String roleString = (String) claims.get("role");
+                Claims claims  = jwtService.validateToken(token);
+                String userId  = claims.getSubject();
+                String role    = (String) claims.get("role");
+                String orgId   = (String) claims.get("orgId");  // may be null for admin
 
-                // Map the freeform role string to a Spring Security ROLE_ authority:
-                //   "Administrator" → ROLE_ADMIN
-                //   "Manager"       → ROLE_MANAGER
-                //   anything else   → ROLE_EMPLOYEE  (employee designations)
-                String springRole = toSpringRole(roleString);
+                String springRole = toSpringRole(role);
 
-                UsernamePasswordAuthenticationToken authentication =
+                UsernamePasswordAuthenticationToken auth =
                         new UsernamePasswordAuthenticationToken(
                                 userId,
                                 null,
                                 List.of(new SimpleGrantedAuthority(springRole)));
 
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                // Store orgId in details so controllers can filter without a DB hit
+                auth.setDetails(orgId);
+
+                SecurityContextHolder.getContext().setAuthentication(auth);
 
             } catch (JwtException | IllegalArgumentException ex) {
-                // Token is present but invalid or expired.
-                // Clear the context and return 401 immediately.
                 SecurityContextHolder.clearContext();
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 response.setContentType("application/json");
@@ -80,19 +70,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
         }
 
-        // No token, or token was valid → continue the filter chain.
         filterChain.doFilter(request, response);
     }
 
-    /**
-     * Convert the role string embedded in the JWT to a Spring Security
-     * ROLE_* authority string.
-     *
-     * Mapping:
-     *   "Administrator" → ROLE_ADMIN
-     *   "Manager"       → ROLE_MANAGER
-     *   <anything else> → ROLE_EMPLOYEE
-     */
     private static String toSpringRole(String role) {
         if (role == null) return "ROLE_EMPLOYEE";
         return switch (role) {

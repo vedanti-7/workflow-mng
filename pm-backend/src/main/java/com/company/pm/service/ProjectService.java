@@ -48,18 +48,22 @@ public class ProjectService {
 
     @Transactional
     public Project createProject(Project project, List<String> assignedEmpIds) {
-        if (project.getStartDate() == null) {
-            project.setStartDate(LocalDate.now());
-        }
-        if (project.getDeadline() == null) {
-            project.setDeadline(project.getStartDate().plusMonths(1));
-        }
+        if (project.getStartDate() == null) project.setStartDate(LocalDate.now());
+        if (project.getDeadline() == null)  project.setDeadline(project.getStartDate().plusMonths(1));
         project.setStatus("Not Started");
-        // Ensure required fields are not null for DB
-        if (project.getName() == null) project.setName("");
+        if (project.getName()        == null) project.setName("");
         if (project.getDescription() == null) project.setDescription("");
-        if (project.getTechStack() == null) project.setTechStack("");
-        if (project.getManagerId() == null) project.setManagerId("");
+        if (project.getTechStack()   == null) project.setTechStack("");
+        if (project.getManagerId()   == null) project.setManagerId("");
+
+        // Stamp the project's organization from the manager's org (do this before save)
+        if (project.getManagerId() != null && !project.getManagerId().isBlank()) {
+            String mgId = project.getManagerId().trim();
+            String mgrOrg = employeeRepo.findById(mgId)
+                .map(Employee::getOrganizationId)
+                .orElse(null);
+            project.setOrganizationId(mgrOrg);
+        }
 
         project = projectRepository.save(project);
 
@@ -158,6 +162,12 @@ public class ProjectService {
 
     public List<Project> getProjectsForManager(String managerId) {
         return projectRepository.findByManagerId(managerId);
+    }
+
+    /** All projects for an org (used by admin/org-wide views). */
+    public List<Project> getProjectsByOrg(String orgId) {
+        if (orgId == null || orgId.isBlank()) return projectRepository.findAll();
+        return projectRepository.findByOrganizationId(orgId);
     }
 
     /** Returns projects with assignedEmployees, acceptedBy, and updates for manager dashboard. */

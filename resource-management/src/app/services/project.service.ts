@@ -226,6 +226,11 @@ export class ProjectService {
     return this.http.get<BackendProject[]>(`${this.baseUrl}/manager/${managerId}/detail`);
   }
 
+  /** All projects for the caller's organization (scoped server-side via JWT orgId). */
+  getOrgProjects() {
+    return this.http.get<BackendProject[]>(`${this.baseUrl}/org`);
+  }
+
   // ---------------- EMPLOYEE SIDE (backend) ----------------
 
   /** Allotted projects (assigned, not yet accepted) from backend. */

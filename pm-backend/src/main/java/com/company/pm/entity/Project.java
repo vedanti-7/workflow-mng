@@ -37,6 +37,12 @@ public class Project {
     @Column(name = "status")
     private String status;
 
+    @Column(name = "organization_id")
+    private String organizationId;
+
+    public String getOrganizationId() { return organizationId; }
+    public void setOrganizationId(String organizationId) { this.organizationId = organizationId; }
+
     public String getPrjId(){
         return prjId;
     }
