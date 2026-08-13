@@ -12,3 +12,6 @@ pm-backend/target/
 # OS files
 .DS_Store
 Thumbs.db
+
+.env
+pm-backend/uploads/
