@@ -30,7 +30,7 @@ export class AuthService {
     );
   }
 
-  signup(id: string, name: string, password: string, designation: string, skills: string, email: string, document: File): Observable<{ message: string }> {
+  signup(id: string, name: string, password: string, designation: string, skills: string, email: string, organizationId: string, document: File): Observable<{ message: string }> {
     const form = new FormData();
     form.append('id', id);
     form.append('name', name);
@@ -38,6 +38,7 @@ export class AuthService {
     form.append('designation', designation);
     form.append('skills', skills);
     form.append('email', email);
+    if (organizationId) form.append('organizationId', organizationId);
     form.append('document', document);
     return this.http.post<{ message: string }>(`${this.apiUrl}/signup`, form);
   }

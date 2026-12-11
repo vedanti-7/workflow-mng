@@ -1,17 +1,26 @@
 // ***********************************************************
-// This example support/e2e.js is processed and
-// loaded automatically before your test files.
-//
-// This is a great place to put global configuration and
-// behavior that modifies Cypress.
-//
-// You can change the location of this file or turn off
-// automatically serving support files with the
-// 'supportFile' configuration option.
-//
-// You can read more here:
-// https://on.cypress.io/configuration
+// cypress/support/e2e.js  — loaded before every spec
 // ***********************************************************
 
-// Import commands.js using ES2015 syntax:
-import './commands'
+/**
+ * cy.loginAs(id, password)
+ *
+ * Logs in via the public /auth/login endpoint and stores the returned JWT
+ * in Cypress.env('token').  Individual tests attach it as:
+ *   headers: { Authorization: `Bearer ${Cypress.env('token')}` }
+ *
+ * Usage:
+ *   beforeEach(() => cy.loginAs('mng_neeta', 'Neeta@123'));
+ */
+Cypress.Commands.add('loginAs', (id, password) => {
+  cy.request({
+    method: 'POST',
+    url: 'http://localhost:8080/auth/login',
+    body: { id, password },
+    headers: { 'Content-Type': 'application/json' },
+    failOnStatusCode: true
+  }).then((res) => {
+    Cypress.env('token', res.body.token);
+    Cypress.env('loggedInUser', res.body);
+  });
+});

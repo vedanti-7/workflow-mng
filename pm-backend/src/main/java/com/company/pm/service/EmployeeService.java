@@ -11,23 +11,32 @@ import java.util.Optional;
 public class EmployeeService {
     private final EmployeeRepository employeeRepository;
 
-    public EmployeeService(EmployeeRepository employeeRepository)
-    {
-        this.employeeRepository=employeeRepository;
+    public EmployeeService(EmployeeRepository employeeRepository) {
+        this.employeeRepository = employeeRepository;
     }
-    public Employee saveEmployee(Employee employee)
-    {
+
+    public Employee saveEmployee(Employee employee) {
         return employeeRepository.save(employee);
-    } 
+    }
+
+    /** All employees (admin-level — unscoped). */
     public List<Employee> getAllEmployees() {
         return employeeRepository.findAll();
     }
-    public Optional<Employee> getEmployeeById(String id) 
-    {
+
+    /** Employees scoped to a single organization. */
+    public List<Employee> getEmployeesByOrg(String organizationId) {
+        if (organizationId == null || organizationId.isBlank()) {
+            return employeeRepository.findAll();
+        }
+        return employeeRepository.findByOrganizationId(organizationId);
+    }
+
+    public Optional<Employee> getEmployeeById(String id) {
         return employeeRepository.findById(id);
     }
-    public void deleteEmployee(String id)
-    {
+
+    public void deleteEmployee(String id) {
         employeeRepository.deleteById(id);
     }
 }

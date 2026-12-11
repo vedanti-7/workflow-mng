@@ -49,4 +49,8 @@ public class SignupRequest {
     private String email;
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+
+    private String organizationId;
+    public String getOrganizationId() { return organizationId; }
+    public void setOrganizationId(String organizationId) { this.organizationId = organizationId; }
 }

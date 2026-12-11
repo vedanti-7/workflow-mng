@@ -33,6 +33,12 @@ export class Login {
           sessionStorage.setItem('userId', response.id);
           sessionStorage.setItem('name', response.name);
           sessionStorage.setItem('role', response.role);
+          if (response.token) {
+            sessionStorage.setItem('token', response.token);
+          }
+          if (response.organizationId) {
+            sessionStorage.setItem('organizationId', response.organizationId);
+          }
 
           if (response.id.startsWith('AD')) {
             this.router.navigate(['/admin-dashboard']);

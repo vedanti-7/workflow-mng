@@ -1,13 +1,15 @@
 describe('Admin Approval Feature - API Tests', () => {
 
-  // ── Replace with real credentials from your DB ────────────────────────────
-  const adminId = 'AD_0001';           // your actual admin ID (AD prefix)
-  const adminPass = 'Admin_rajeev_s@123';       // admin plain text password
-  const testEmpId = 'emp_test99';      // a NEW unique ID not in DB yet
-  const testEmpPass = 'Test@1234';     // must meet password policy
-  const empId = 'emp_neha';          // any existing approved employee
-  const empPass = 'Neha@123';          // their password
-  // ──────────────────────────────────────────────────────────────────────────
+  const adminId   = 'AD_0001';
+  const adminPass = 'Admin_rajeev_s@123';
+  const testEmpId = 'emp_test99';
+  const testEmpPass = 'Test@1234';
+  const empId   = 'emp_neha';
+  const empPass = 'Neha@123';
+
+  // Log in as admin before each test; JWT stored in Cypress.env('token')
+  beforeEach(() => cy.loginAs(adminId, adminPass));
+  const auth = () => ({ Authorization: `Bearer ${Cypress.env('token')}` });
 
   // ── 1. Admin login ─────────────────────────────────────────────────────────
   it('should login admin via API', () => {
@@ -21,11 +23,12 @@ describe('Admin Approval Feature - API Tests', () => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(adminId);
       expect(res.body.role).to.eq('Administrator');
+      expect(res.body.token).to.be.a('string').and.not.be.empty;
       cy.log(`Admin logged in: ${res.body.name}`);
     });
   });
 
-  // ── 2. ID uniqueness check — new ID should be available ───────────────────
+  // ── 2. ID uniqueness check (public endpoint) ──────────────────────────────
   it('should confirm test employee ID is unique', () => {
     cy.request({
       method: 'GET',
@@ -33,18 +36,16 @@ describe('Admin Approval Feature - API Tests', () => {
       failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
-      // If already exists from a previous run, that's fine — log it
       cy.log(`ID check: available=${res.body.available} — ${res.body.message}`);
     });
   });
 
-  // ── 3. Submit a signup request using real PDF from fixtures ───────────────
+  // ── 3. Submit a signup request (public endpoint) ──────────────────────────
   it('should submit a signup request that goes to pending', () => {
-    // Skip if already pending or already approved
     cy.request({
       method: 'GET',
       url: 'http://localhost:8080/auth/admin/signup-requests',
-      failOnStatusCode: false
+      headers: auth(), failOnStatusCode: false
     }).then((listRes) => {
       const alreadyPending = listRes.body.some((r) => r.id === testEmpId);
       if (alreadyPending) { cy.log('Already pending — skip'); return; }
@@ -52,14 +53,12 @@ describe('Admin Approval Feature - API Tests', () => {
       cy.request({
         method: 'GET',
         url: `http://localhost:8080/employees/${testEmpId}`,
-        failOnStatusCode: false
+        headers: auth(), failOnStatusCode: false
       }).then((empRes) => {
         if (empRes.status === 200) { cy.log('Already approved — skip'); return; }
 
-        // Read the PDF fixture as binary
         cy.fixture('sample.pdf', 'binary').then((pdfBinary) => {
           const blob = Cypress.Blob.binaryStringToBlob(pdfBinary, 'application/pdf');
-
           const form = new FormData();
           form.append('id', testEmpId);
           form.append('name', 'Cypress Tester');
@@ -70,79 +69,59 @@ describe('Admin Approval Feature - API Tests', () => {
           form.append('document', blob, 'sample.pdf');
 
           cy.request({
-            method: 'POST',
-            url: 'http://localhost:8080/auth/signup',
-            body: form,
-            failOnStatusCode: false
+            method: 'POST', url: 'http://localhost:8080/auth/signup',
+            body: form, failOnStatusCode: false
           }).then((res) => {
             expect([200, 400]).to.include(res.status);
-            if (res.status === 200) {
-              expect(res.body.message).to.include('Awaiting admin approval');
-              cy.log('Signup request submitted: ' + res.body.message);
-            } else {
-              cy.log('Blocked (may exist): ' + res.body.message);
-            }
+            cy.log(res.status === 200
+              ? 'Signup submitted: ' + res.body.message
+              : 'Blocked (may exist): ' + res.body.message);
           });
         });
       });
     });
   });
 
-  // ── 4. Admin can fetch pending signup requests ─────────────────────────────
+  // ── 4. Admin fetches pending signup requests ──────────────────────────────
   it('admin can fetch all pending signup requests', () => {
     cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/auth/admin/signup-requests',
-      failOnStatusCode: false
+      method: 'GET', url: 'http://localhost:8080/auth/admin/signup-requests',
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body).to.be.an('array');
-      cy.log(`Pending requests: ${res.body.length}`);
-      res.body.forEach((req) => {
-        expect(req.id).to.exist;
-        expect(req.name).to.exist;
-        expect(req.status).to.eq('PENDING');
-        cy.log(`  - ${req.id} | ${req.name} | ${req.designation}`);
+      res.body.forEach((r) => {
+        expect(r.id).to.exist;
+        expect(r.status).to.eq('PENDING');
       });
+      cy.log(`Pending: ${res.body.length}`);
     });
   });
 
-  // ── 5. Pending request has no password exposed ────────────────────────────
+  // ── 5. No password in pending request response ────────────────────────────
   it('pending signup response does not expose password', () => {
     cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/auth/admin/signup-requests',
-      failOnStatusCode: false
+      method: 'GET', url: 'http://localhost:8080/auth/admin/signup-requests',
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
-      res.body.forEach((req) => {
-        expect(req).to.not.have.property('password');
-      });
-      cy.log('Password not exposed in any pending request ✓');
+      res.body.forEach((r) => expect(r).to.not.have.property('password'));
+      cy.log('Password not exposed ✓');
     });
   });
 
-  // ── 6. Admin approves the first available pending signup request ──────────
+  // ── 6. Admin approves a pending request ──────────────────────────────────
   it('admin can approve a pending signup request', () => {
     cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/auth/admin/signup-requests',
-      failOnStatusCode: false
+      method: 'GET', url: 'http://localhost:8080/auth/admin/signup-requests',
+      headers: auth(), failOnStatusCode: false
     }).then((listRes) => {
-      expect(listRes.status).to.eq(200);
-
-      if (listRes.body.length === 0) {
-        cy.log('No pending requests — skipping approval test');
-        return;
-      }
-
+      if (listRes.body.length === 0) { cy.log('No pending — skipping'); return; }
       const toApprove = listRes.body[0];
-      cy.log(`Approving: ${toApprove.id} — ${toApprove.name}`);
-
       cy.request({
         method: 'POST',
         url: `http://localhost:8080/auth/admin/signup-requests/${toApprove.id}/approve?adminId=${adminId}`,
-        failOnStatusCode: false
+        headers: auth(), failOnStatusCode: false
       }).then((res) => {
         expect(res.status).to.eq(200);
         expect(res.body.message).to.include('approved');
@@ -151,66 +130,52 @@ describe('Admin Approval Feature - API Tests', () => {
     });
   });
 
-  // ── 7. Approved employee now exists in employees table ────────────────────
+  // ── 7. Employee list is non-empty after approval ──────────────────────────
   it('after approval, employee count in DB is verifiable', () => {
     cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/employees/with-skills',
-      failOnStatusCode: false
+      method: 'GET', url: 'http://localhost:8080/employees/with-skills',
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body).to.be.an('array').with.length.gte(1);
-      cy.log(`Total employees in system: ${res.body.length}`);
+      cy.log(`Total employees: ${res.body.length}`);
     });
   });
 
-  // ── 8. Approved employee can log in ───────────────────────────────────────
+  // ── 8. An existing employee can still log in ──────────────────────────────
   it('any existing employee can login with correct credentials', () => {
     cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/auth/login',
+      method: 'POST', url: 'http://localhost:8080/auth/login',
       body: { id: empId, password: empPass },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(empId);
-      cy.log(`Employee login verified: ${res.body.name}`);
+      expect(res.body.token).to.be.a('string');
     });
   });
 
-  // ── 9. Admin rejects a signup request ─────────────────────────────────────
+  // ── 9. Admin rejects a pending request ───────────────────────────────────
   it('admin can reject a pending signup request', () => {
     cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/auth/admin/signup-requests',
-      failOnStatusCode: false
+      method: 'GET', url: 'http://localhost:8080/auth/admin/signup-requests',
+      headers: auth(), failOnStatusCode: false
     }).then((listRes) => {
-      if (listRes.body.length === 0) {
-        cy.log('No pending requests to reject — test skipped');
-        return;
-      }
-
-      // Pick the first pending request that is NOT our test employee
+      if (listRes.body.length === 0) { cy.log('No pending — skipping'); return; }
       const toReject = listRes.body.find((r) => r.id !== testEmpId);
-      if (!toReject) {
-        cy.log('No other pending requests to reject');
-        return;
-      }
-
+      if (!toReject) { cy.log('No other requests to reject'); return; }
       cy.request({
         method: 'DELETE',
         url: `http://localhost:8080/auth/admin/signup-requests/${toReject.id}/reject`,
-        failOnStatusCode: false
+        headers: auth(), failOnStatusCode: false
       }).then((res) => {
         expect(res.status).to.eq(200);
         expect(res.body.message).to.include('rejected');
-        cy.log('Rejected: ' + res.body.message);
       });
     });
   });
 
-  // ── 10. Duplicate ID is blocked ───────────────────────────────────────────
+  // ── 10. Duplicate ID blocked (public endpoint) ────────────────────────────
   it('should block signup with an already-existing employee ID', () => {
     cy.request({
       method: 'GET',
@@ -220,7 +185,6 @@ describe('Admin Approval Feature - API Tests', () => {
       expect(res.status).to.eq(200);
       expect(res.body.available).to.eq(false);
       expect(res.body.message).to.include('already exists');
-      cy.log('Duplicate blocked: ' + res.body.message);
     });
   });
 

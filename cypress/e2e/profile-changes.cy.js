@@ -1,15 +1,18 @@
 describe('Profile Changes - API Tests', () => {
 
-  // ── Replace with a real employee from your DB ─────────────────────────────
   const empId = 'emp_tina12';
-  // ──────────────────────────────────────────────────────────────────────────
+  // /employees/** requires ADMIN or MANAGER — log in as manager
+  const managerId   = 'mng_neeta';
+  const managerPass = 'Neeta@123';
 
-  // ── 1. Fetch employee profile ─────────────────────────────────────────────
+  beforeEach(() => cy.loginAs(managerId, managerPass));
+  const auth = () => ({ Authorization: `Bearer ${Cypress.env('token')}` });
+
+  // ── 1. Fetch profile ──────────────────────────────────────────────────────
   it('should fetch employee profile from backend', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/employees/${empId}`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/employees/${empId}`,
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(empId);
@@ -22,11 +25,9 @@ describe('Profile Changes - API Tests', () => {
   // ── 2. Update name ────────────────────────────────────────────────────────
   it('should update employee name', () => {
     cy.request({
-      method: 'PUT',
-      url: `http://localhost:8080/employees/${empId}`,
+      method: 'PUT', url: `http://localhost:8080/employees/${empId}`,
       body: { name: 'Tina Shah Updated' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.name).to.eq('Tina Shah Updated');
@@ -37,11 +38,9 @@ describe('Profile Changes - API Tests', () => {
   // ── 3. Update designation ─────────────────────────────────────────────────
   it('should update employee designation', () => {
     cy.request({
-      method: 'PUT',
-      url: `http://localhost:8080/employees/${empId}`,
+      method: 'PUT', url: `http://localhost:8080/employees/${empId}`,
       body: { designation: 'Senior Backend Developer' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.designation).to.eq('Senior Backend Developer');
@@ -52,11 +51,9 @@ describe('Profile Changes - API Tests', () => {
   // ── 4. Update email ───────────────────────────────────────────────────────
   it('should update employee email', () => {
     cy.request({
-      method: 'PUT',
-      url: `http://localhost:8080/employees/${empId}`,
+      method: 'PUT', url: `http://localhost:8080/employees/${empId}`,
       body: { email: 'tina.updated@gmail.com' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.email).to.eq('tina.updated@gmail.com');
@@ -67,11 +64,9 @@ describe('Profile Changes - API Tests', () => {
   // ── 5. Update employment type ─────────────────────────────────────────────
   it('should update employment type', () => {
     cy.request({
-      method: 'PUT',
-      url: `http://localhost:8080/employees/${empId}`,
+      method: 'PUT', url: `http://localhost:8080/employees/${empId}`,
       body: { employmentType: 'Full-Time' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.employmentType).to.eq('Full-Time');
@@ -79,12 +74,11 @@ describe('Profile Changes - API Tests', () => {
     });
   });
 
-  // ── 6. Changes persist after re-fetch ────────────────────────────────────
+  // ── 6. Changes persist ────────────────────────────────────────────────────
   it('should persist changes after re-fetching profile', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/employees/${empId}`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/employees/${empId}`,
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.designation).to.eq('Senior Backend Developer');
@@ -93,12 +87,11 @@ describe('Profile Changes - API Tests', () => {
     });
   });
 
-  // ── 7. Non-existent employee returns 404 ─────────────────────────────────
+  // ── 7. Non-existent employee → 404 ───────────────────────────────────────
   it('should return 404 for non-existent employee', () => {
     cy.request({
-      method: 'GET',
-      url: 'http://localhost:8080/employees/emp_ghost999',
-      failOnStatusCode: false
+      method: 'GET', url: 'http://localhost:8080/employees/emp_ghost999',
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(404);
       cy.log('Non-existent employee correctly returns 404 ✓');
@@ -108,11 +101,9 @@ describe('Profile Changes - API Tests', () => {
   // ── 8. Restore original values ────────────────────────────────────────────
   it('should restore original profile values', () => {
     cy.request({
-      method: 'PUT',
-      url: `http://localhost:8080/employees/${empId}`,
+      method: 'PUT', url: `http://localhost:8080/employees/${empId}`,
       body: { name: 'Tina Shah', designation: 'Backend Developer' },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       cy.log('Original values restored ✓');

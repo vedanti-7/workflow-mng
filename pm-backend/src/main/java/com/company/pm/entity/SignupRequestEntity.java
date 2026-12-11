@@ -33,6 +33,12 @@ public class SignupRequestEntity {
 
     private String email;
 
+    @Column(name = "organization_id")
+    private String organizationId;
+
+    public String getOrganizationId() { return organizationId; }
+    public void setOrganizationId(String organizationId) { this.organizationId = organizationId; }
+
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 

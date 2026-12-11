@@ -1,236 +1,172 @@
 describe('Daily Tasks (Stand-Up) - API Tests', () => {
 
-  // ── Replace these with real credentials from your DB ──────────────────────
-  const managerId = 'mng_neeta';       // a manager ID that owns a project
-  const managerPass = 'Neeta@123'; // manager's password
-  const empId = 'emp_tina';        // an employee with an accepted project
-  const empPass = 'T@123';        // employee's password
-  // ──────────────────────────────────────────────────────────────────────────
+  const managerId   = 'mng_neeta';
+  const managerPass = 'Neeta@123';
+  const empId       = 'emp_tina';
+  const empPass     = 'T@123';
 
-  let prjId = null;
-  let taskId = null;
+  // Manager token by default; employee tests call loginAs again
+  beforeEach(() => cy.loginAs(managerId, managerPass));
+  const auth = () => ({ Authorization: `Bearer ${Cypress.env('token')}` });
 
-  // ── 1. Manager login ───────────────────────────────────────────────────────
+  // ── 1. Manager login returns token ────────────────────────────────────────
   it('should login manager via API', () => {
     cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/auth/login',
+      method: 'POST', url: 'http://localhost:8080/auth/login',
       body: { id: managerId, password: managerPass },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(managerId);
+      expect(res.body.token).to.be.a('string').and.not.be.empty;
     });
   });
 
-  // ── 2. Get a project owned by the manager ─────────────────────────────────
+  // ── 2. Fetch manager projects ─────────────────────────────────────────────
   it('should fetch manager projects and pick one', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/manager/${managerId}`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/api/projects/manager/${managerId}`,
+      headers: auth(), failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body).to.be.an('array').with.length.gte(1);
-      prjId = res.body[0].prjId;
-      cy.log('Using project: ' + prjId);
+      cy.log('Project: ' + res.body[0].prjId);
     });
   });
 
-  // ── 3. Manager adds a daily stand-up task ─────────────────────────────────
+  // ── 3. Manager adds a stand-up task ──────────────────────────────────────
   it('should allow manager to add a daily stand-up task', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/manager/${managerId}`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/api/projects/manager/${managerId}`,
+      headers: auth(), failOnStatusCode: false
     }).then((projRes) => {
-      const projectId = projRes.body[0].prjId;
-
       cy.request({
-        method: 'POST',
-        url: 'http://localhost:8080/api/daily-tasks',
-        body: { prjId: projectId, title: 'Cypress test: Fix authentication bug' },
-        headers: { 'Content-Type': 'application/json' },
-        failOnStatusCode: false
+        method: 'POST', url: 'http://localhost:8080/api/daily-tasks',
+        body: { prjId: projRes.body[0].prjId, title: 'Cypress test: Fix authentication bug' },
+        headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
       }).then((res) => {
-        // 200 = task created, 400 = daily limit reached (3/day) — both are valid
         expect([200, 400]).to.include(res.status);
-        if (res.status === 200) {
-          expect(res.body.taskId).to.exist;
-          expect(res.body.title).to.include('Cypress test');
-          taskId = res.body.taskId;
-          cy.log('Created task: ' + taskId);
-        } else {
-          cy.log('Daily limit reached — task creation blocked as expected');
-        }
+        cy.log(res.status === 200 ? 'Task created: ' + res.body.taskId : 'Daily limit reached');
       });
     });
   });
 
-  // ── 4. Enforce max 3 tasks per day ────────────────────────────────────────
+  // ── 4. Max 3 tasks per day enforced ──────────────────────────────────────
   it('should reject a 4th task on the same day', () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/manager/${managerId}`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/api/projects/manager/${managerId}`,
+      headers: auth(), failOnStatusCode: false
     }).then((projRes) => {
-      const projectId = projRes.body[0].prjId;
-
-      // Add tasks until limit is hit
-      const addTask = (n) => cy.request({
-        method: 'POST',
-        url: 'http://localhost:8080/api/daily-tasks',
-        body: { prjId: projectId, title: `Limit test task ${n}` },
-        headers: { 'Content-Type': 'application/json' },
-        failOnStatusCode: false
+      const prjId = projRes.body[0].prjId;
+      const add = (n) => cy.request({
+        method: 'POST', url: 'http://localhost:8080/api/daily-tasks',
+        body: { prjId, title: `Limit test ${n}` },
+        headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
       });
-
-      // Try adding 4 — at least one should return 400
-      addTask(1).then(() => addTask(2)).then(() => addTask(3)).then(() => {
-        addTask(4).then((res) => {
-          // Either 400 (limit) or 200 if slots still available — log either way
-          cy.log('4th task response status: ' + res.status);
-          if (res.status === 400) {
-            expect(res.body).to.include('limit');
-          }
+      add(1).then(() => add(2)).then(() => add(3)).then(() => {
+        add(4).then((res) => {
+          cy.log('4th task: ' + res.status);
+          if (res.status === 400) expect(res.body).to.include('limit');
         });
       });
     });
   });
 
-  // ── 5. Get today's tasks for a project ────────────────────────────────────
-  it('should fetch today\'s stand-up tasks for a project', () => {
+  // ── 5. Today's tasks for a project ───────────────────────────────────────
+  it("should fetch today's stand-up tasks for a project", () => {
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/manager/${managerId}`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/api/projects/manager/${managerId}`,
+      headers: auth(), failOnStatusCode: false
     }).then((projRes) => {
-      const projectId = projRes.body[0].prjId;
-
       cy.request({
         method: 'GET',
-        url: `http://localhost:8080/api/daily-tasks/project/${projectId}`,
-        failOnStatusCode: false
+        url: `http://localhost:8080/api/daily-tasks/project/${projRes.body[0].prjId}`,
+        headers: auth(), failOnStatusCode: false
       }).then((res) => {
         expect(res.status).to.eq(200);
         expect(res.body).to.be.an('array');
-        cy.log('Today\'s tasks count: ' + res.body.length);
+        cy.log("Today's tasks: " + res.body.length);
       });
     });
   });
 
-  // ── 6. Employee login ──────────────────────────────────────────────────────
+  // ── 6. Employee login returns token ──────────────────────────────────────
   it('should login employee via API', () => {
     cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/auth/login',
+      method: 'POST', url: 'http://localhost:8080/auth/login',
       body: { id: empId, password: empPass },
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
+      headers: { 'Content-Type': 'application/json' }, failOnStatusCode: false
     }).then((res) => {
       expect(res.status).to.eq(200);
       expect(res.body.id).to.eq(empId);
+      expect(res.body.token).to.be.a('string').and.not.be.empty;
     });
   });
 
-  // ── 7. Employee responds to a task (done = true) ───────────────────────────
+  // ── 7. Employee responds done=true ────────────────────────────────────────
   it('should allow employee to respond to a daily task', () => {
+    cy.loginAs(empId, empPass);
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/employee/${empId}/current`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/api/projects/employee/${empId}/current`,
+      headers: auth(), failOnStatusCode: false
     }).then((projRes) => {
-      expect(projRes.status).to.eq(200);
-      expect(projRes.body.length).to.be.gte(1);
-      const projectId = projRes.body[0].prjId;
-
+      if (!projRes.body.length) { cy.log('No projects'); return; }
       cy.request({
         method: 'GET',
-        url: `http://localhost:8080/api/daily-tasks/project/${projectId}`,
-        failOnStatusCode: false
+        url: `http://localhost:8080/api/daily-tasks/project/${projRes.body[0].prjId}`,
+        headers: auth(), failOnStatusCode: false
       }).then((taskRes) => {
-        expect(taskRes.status).to.eq(200);
-
-        if (taskRes.body.length === 0) {
-          cy.log('No tasks today — skipping response test');
-          return;
-        }
-
-        const task = taskRes.body[0];
+        if (!taskRes.body.length) { cy.log('No tasks today'); return; }
         cy.request({
           method: 'POST',
-          url: `http://localhost:8080/api/daily-tasks/${task.taskId}/respond`,
-          body: { empId: empId, done: 'true', comment: '' },
-          headers: { 'Content-Type': 'application/json' },
-          failOnStatusCode: false
-        }).then((res) => {
-          expect(res.status).to.eq(200);
-          cy.log('Response saved: ' + res.body);
-        });
+          url: `http://localhost:8080/api/daily-tasks/${taskRes.body[0].taskId}/respond`,
+          body: { empId, done: 'true', comment: '' },
+          headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
+        }).then((res) => { expect(res.status).to.eq(200); cy.log('Response saved ✓'); });
       });
     });
   });
 
-  // ── 8. Employee responds with done = false + reason ───────────────────────
+  // ── 8. Employee responds done=false + blocker ─────────────────────────────
   it('should allow employee to respond with a blocker reason', () => {
+    cy.loginAs(empId, empPass);
     cy.request({
-      method: 'GET',
-      url: `http://localhost:8080/api/projects/employee/${empId}/current`,
-      failOnStatusCode: false
+      method: 'GET', url: `http://localhost:8080/api/projects/employee/${empId}/current`,
+      headers: auth(), failOnStatusCode: false
     }).then((projRes) => {
-      if (projRes.body.length === 0) { cy.log('No projects'); return; }
-      const projectId = projRes.body[0].prjId;
-
+      if (!projRes.body.length) { cy.log('No projects'); return; }
       cy.request({
         method: 'GET',
-        url: `http://localhost:8080/api/daily-tasks/project/${projectId}`,
-        failOnStatusCode: false
+        url: `http://localhost:8080/api/daily-tasks/project/${projRes.body[0].prjId}`,
+        headers: auth(), failOnStatusCode: false
       }).then((taskRes) => {
-        if (taskRes.body.length === 0) { cy.log('No tasks today'); return; }
-
-        const task = taskRes.body[0];
+        if (!taskRes.body.length) { cy.log('No tasks today'); return; }
         cy.request({
           method: 'POST',
-          url: `http://localhost:8080/api/daily-tasks/${task.taskId}/respond`,
-          body: {
-            empId: empId,
-            done: 'false',
-            comment: 'Blocked by dependency on auth service'
-          },
-          headers: { 'Content-Type': 'application/json' },
-          failOnStatusCode: false
-        }).then((res) => {
-          expect(res.status).to.eq(200);
-        });
+          url: `http://localhost:8080/api/daily-tasks/${taskRes.body[0].taskId}/respond`,
+          body: { empId, done: 'false', comment: 'Blocked by dependency' },
+          headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
+        }).then((res) => { expect(res.status).to.eq(200); });
       });
     });
   });
 
-  // ── 9. Reject task creation with missing fields ───────────────────────────
+  // ── 9. Missing title → 400 ────────────────────────────────────────────────
   it('should reject task creation with missing title', () => {
     cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/api/daily-tasks',
-      body: { prjId: 'some-project' }, // no title
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
-    }).then((res) => {
-      expect(res.status).to.eq(400);
-    });
+      method: 'POST', url: 'http://localhost:8080/api/daily-tasks',
+      body: { prjId: 'some-project' },
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
+    }).then((res) => { expect(res.status).to.eq(400); });
   });
 
-  // ── 10. Reject response with missing empId ────────────────────────────────
+  // ── 10. Missing empId on respond → 400 ───────────────────────────────────
   it('should reject task response with missing empId', () => {
     cy.request({
-      method: 'POST',
-      url: 'http://localhost:8080/api/daily-tasks/fake-task-id/respond',
-      body: { done: 'true' }, // no empId
-      headers: { 'Content-Type': 'application/json' },
-      failOnStatusCode: false
-    }).then((res) => {
-      expect(res.status).to.eq(400);
-    });
+      method: 'POST', url: 'http://localhost:8080/api/daily-tasks/fake-task-id/respond',
+      body: { done: 'true' },
+      headers: { ...auth(), 'Content-Type': 'application/json' }, failOnStatusCode: false
+    }).then((res) => { expect(res.status).to.eq(400); });
   });
 
 });

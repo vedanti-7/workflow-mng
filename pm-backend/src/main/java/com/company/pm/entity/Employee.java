@@ -35,11 +35,17 @@ public class Employee {
     @Column(name="employment_type")
     private String employmentType;
 
+    @Column(name="organization_id")
+    private String organizationId;
+
     public LocalDate getJoinedDate() { return joinedDate; }
     public void setJoinedDate(LocalDate joinedDate) { this.joinedDate = joinedDate; }
 
     public String getEmploymentType() { return employmentType; }
     public void setEmploymentType(String employmentType) { this.employmentType = employmentType; }
+
+    public String getOrganizationId() { return organizationId; }
+    public void setOrganizationId(String organizationId) { this.organizationId = organizationId; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
