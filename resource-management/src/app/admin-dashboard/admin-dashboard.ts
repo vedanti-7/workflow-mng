@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -17,7 +18,8 @@ export class AdminDashboard implements OnInit {
   adminId = '';
   adminName = '';
 
-  private apiUrl = 'http://localhost:8080/auth';
+  private apiUrl = `${environment.apiUrl}/auth`;
+  apiBase = environment.apiUrl; 
 
   constructor(private http: HttpClient, private router: Router, private cdr: ChangeDetectorRef) {}
 
